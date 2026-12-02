@@ -18,6 +18,38 @@ const decodeHtmlEntities = (text: string): string => {
     .replace(/&#(\d+);/g, (_match, dec) => String.fromCharCode(dec));
 };
 
+const MONTH_NUMERIC: Readonly<Record<string, number>> = {
+  січня: 1,
+  лютого: 2,
+  березня: 3,
+  квітня: 4,
+  травня: 5,
+  червня: 6,
+  липня: 7,
+  серпня: 8,
+  вересня: 9,
+  жовтня: 10,
+  листопада: 11,
+  грудня: 12,
+};
+
+const parseScheduleDate = (
+  day: string | undefined,
+  month: string | undefined,
+  year = dayjs().year(),
+): Dayjs | null => {
+  if (!day || !month) return null;
+
+  const monthName = month.toLowerCase();
+  const monthValue = MONTH_NUMERIC[monthName];
+  const date =
+    typeof monthValue === "number"
+      ? dayjs(`${day} ${monthValue} ${year}`, "D M YYYY", "uk")
+      : dayjs(`${day} ${monthName} ${year}`, "D MMMM YYYY", "uk");
+
+  return date.isValid() ? date : null;
+};
+
 const QUEUES: (keyof Schedule)[] = [
   "1.1",
   "1.2",
@@ -77,11 +109,7 @@ const parseTitleNew = (title: string): Dayjs | null => {
   const month = titleArray[1];
 
   if (day && month) {
-    return dayjs(
-      `${day.match(/\d+$/)?.at(0)} ${month}`.toLowerCase(),
-      "D MMMM",
-      "uk",
-    );
+    return parseScheduleDate(day.match(/\d+$/)?.at(0), month);
   }
 
   return null;
@@ -91,11 +119,7 @@ const parseTitleUpdated = (title: string): Dayjs | null => {
   const day = titleArray[3];
   const month = titleArray[4];
 
-  if (day && month) {
-    return dayjs(`${day} ${month}`.toLowerCase(), "D MMMM", "uk");
-  }
-
-  return null;
+  return parseScheduleDate(day, month);
 };
 
 export const parse = (
@@ -111,12 +135,16 @@ export const parse = (
   if (!lastArticle) return undefined;
 
   const lastArticleArray = lastArticle.split("\n"); // last posted schedule
-  const lastArticleTitle = lastArticleArray.find((a: string) =>
-    a.includes("ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ") || a.includes("СКОРЕГОВАНИЙ"),
+  const lastArticleTitle = lastArticleArray.find(
+    (a: string) =>
+      a.includes("ПО ЗАПОРІЗЬКІЙ ОБЛАСТІ") || a.includes("СКОРЕГОВАНИЙ"),
   );
   if (!lastArticleTitle) return undefined;
 
-  const lastArticleTitleTrimmed = lastArticleTitle.trim();
+  const lastArticleTitleTrimmed = lastArticleTitle
+    .trim()
+    .replace("<h2>", "")
+    .replace("</h2>", "");
   const schedule = extractSchedule(lastArticleArray);
 
   const parsers: Record<
